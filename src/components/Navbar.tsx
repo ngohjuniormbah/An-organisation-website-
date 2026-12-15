@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { IMAGES } from '../assets/images';
 import { PageId } from '../types';
 import { motion, AnimatePresence } from 'motion/react';
+import { Menu, X } from 'lucide-react';
 
 export const Navbar: React.FC = () => {
   const { language, setLanguage, activePage, setActivePage, t } = useApp();
@@ -18,6 +19,12 @@ export const Navbar: React.FC = () => {
     const handleScroll = () => {
       const currentScrollY = window.scrollY;
 
+      if (mobileMenuOpen) {
+        setIsVisible(true);
+        lastScrollY = currentScrollY;
+        return;
+      }
+
       // Hide when scrolling downwards past 60px, reappear when scrolling up or at top
       if (currentScrollY > 60 && currentScrollY > lastScrollY) {
         setIsVisible(false);
@@ -31,7 +38,18 @@ export const Navbar: React.FC = () => {
 
     window.addEventListener('scroll', handleScroll, { passive: true });
     return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileMenuOpen(false);
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
 
   const navLinks: { id: PageId; label: string }[] = [
     { id: 'home', label: t.nav.home },
@@ -69,7 +87,7 @@ export const Navbar: React.FC = () => {
                 className="w-full h-full object-cover"
               />
             </div>
-            <span className="font-cinzel text-base sm:text-lg font-bold tracking-tight whitespace-nowrap text-[#1C295E]">
+            <span className="font-cinzel text-xs min-[400px]:text-sm sm:text-lg font-bold tracking-tight whitespace-nowrap text-[#1C295E]">
               La Gloire de Dieu
             </span>
           </button>
@@ -118,8 +136,10 @@ export const Navbar: React.FC = () => {
               onClick={() => setLangDropdownOpen(!langDropdownOpen)}
               className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap cursor-pointer text-slate-700 hover:text-[#1C295E] transition-colors"
               aria-label="Sélectionner la langue / Select language"
+              aria-expanded={langDropdownOpen}
             >
-              <span>{language === 'fr' ? 'Français' : 'English'}</span>
+              <span className="sm:hidden">{language.toUpperCase()}</span>
+              <span className="hidden sm:inline">{language === 'fr' ? 'Français' : 'English'}</span>
               <span className="text-[9px] text-slate-400">▼</span>
             </button>
 
@@ -175,11 +195,16 @@ export const Navbar: React.FC = () => {
             {/* Mobile Menu Toggle Button */}
             <div className="flex items-center lg:hidden ml-1">
               <button
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="px-3 py-1 text-xs font-semibold rounded-full border border-slate-200 text-slate-700 cursor-pointer"
-                aria-label="Toggle Navigation Menu"
+                type="button"
+                onClick={() => setMobileMenuOpen(open => !open)}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 text-[#1C295E] transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1C295E]"
+                aria-label={mobileMenuOpen
+                  ? (language === 'fr' ? 'Fermer le menu' : 'Close menu')
+                  : (language === 'fr' ? 'Ouvrir le menu' : 'Open menu')}
+                aria-expanded={mobileMenuOpen}
+                aria-controls="mobile-primary-navigation"
               >
-                {mobileMenuOpen ? 'Fermer' : 'Menu'}
+                {mobileMenuOpen ? <X aria-hidden="true" size={22} /> : <Menu aria-hidden="true" size={22} />}
               </button>
             </div>
           </div>
@@ -190,11 +215,13 @@ export const Navbar: React.FC = () => {
       {/* Mobile Drawer */}
       <AnimatePresence>
         {mobileMenuOpen && (
-          <motion.div
+          <motion.nav
+            id="mobile-primary-navigation"
+            aria-label={language === 'fr' ? 'Navigation mobile' : 'Mobile navigation'}
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
-            className="lg:hidden border-b px-4 pt-3 pb-6 space-y-2 bg-white text-slate-800 border-slate-200"
+            className="lg:hidden overflow-hidden border-b px-4 pt-3 pb-6 space-y-2 bg-white text-slate-800 border-slate-200"
           >
             {navLinks.map((link) => (
               <button
@@ -205,6 +232,7 @@ export const Navbar: React.FC = () => {
                     ? 'bg-slate-50 text-[#1C295E] font-semibold'
                     : 'text-slate-700'
                 }`}
+                aria-current={activePage === link.id ? 'page' : undefined}
               >
                 <span>{link.label}</span>
                 <span className="text-slate-400 text-xs">→</span>
@@ -257,7 +285,7 @@ export const Navbar: React.FC = () => {
                 </button>
               </div>
             </div>
-          </motion.div>
+          </motion.nav>
         )}
       </AnimatePresence>
     </header>

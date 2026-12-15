@@ -1,8 +1,17 @@
 import 'dotenv/config';
 import express, { Request, Response } from 'express';
-import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  ADMIN_SESSION_DURATION_SECONDS,
+  createAdminSessionToken,
+  getAdminAuthConfig,
+  getAdminSessionToken,
+  isAdminSessionTokenValid,
+  serializeAdminSessionCookie,
+  verifyAdminPassword
+} from './src/server/adminAuth';
+import { getPublicSiteOrigin } from './src/server/siteOrigin';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -11,53 +20,36 @@ async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
   const isProd = process.env.NODE_ENV === 'production';
-  const adminPassword = process.env.ADMIN_PASSWORD;
-  const adminSessionSecret = process.env.ADMIN_SESSION_SECRET;
-  const isAdminAuthConfigured = Boolean(
-    adminPassword &&
-    adminSessionSecret &&
-    Buffer.byteLength(adminSessionSecret, 'utf8') >= 32
-  );
-  const adminCookieName = 'lgd_admin_session';
-  const adminSessionDurationSeconds = 8 * 60 * 60;
-
-  app.use(express.json());
-
-  const setAdminCookie = (res: Response, value: string, maxAge: number) => {
-    const secure = isProd ? '; Secure' : '';
+  app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    const connectSources = isProd ? "'self'" : "'self' ws: wss:";
     res.setHeader(
-      'Set-Cookie',
-      `${adminCookieName}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${secure}`
+      'Content-Security-Policy',
+      `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src ${connectSources}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`
     );
-  };
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (isProd) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    }
+    next();
+  });
+  app.use(express.json({ limit: '32kb' }));
 
-  const createAdminSession = (secret: string) => {
-    const expiresAt = Date.now() + adminSessionDurationSeconds * 1000;
-    const payload = String(expiresAt);
-    const signature = createHmac('sha256', secret)
-      .update(payload)
-      .digest('hex');
-    return `${payload}.${signature}`;
-  };
-
-  const hasValidAdminSession = (req: Request) => {
-    if (!adminSessionSecret) return false;
-    const cookieHeader = req.headers.cookie || '';
-    const cookie = cookieHeader
-      .split(';')
-      .map(value => value.trim())
-      .find(value => value.startsWith(`${adminCookieName}=`));
-    const token = cookie?.slice(adminCookieName.length + 1);
-    const match = token?.match(/^(\d+)\.([a-f0-9]{64})$/);
-    if (!match) return false;
-
-    const [, expiresAt, signature] = match;
-    if (Number(expiresAt) <= Date.now()) return false;
-
-    const expectedSignature = createHmac('sha256', adminSessionSecret)
-      .update(expiresAt)
-      .digest('hex');
-    return timingSafeEqual(Buffer.from(signature, 'hex'), Buffer.from(expectedSignature, 'hex'));
+  const requireAdmin = (req: Request, res: Response, next: express.NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const config = getAdminAuthConfig();
+    if (!config) {
+      res.status(503).json({ message: 'Admin authentication is not configured.' });
+      return;
+    }
+    if (!isAdminSessionTokenValid(getAdminSessionToken(req.headers.cookie), config.secret)) {
+      res.status(401).json({ message: 'Authentication required.' });
+      return;
+    }
+    next();
   };
 
   // In-memory persistent storage for server routes
@@ -125,38 +117,73 @@ async function startServer() {
     res.json({ status: 'ok', server: 'Node.js Express TypeScript', church: 'La Gloire de Dieu' });
   });
 
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const origin = getPublicSiteOrigin(
+      req.get('x-forwarded-host') || req.get('host'),
+      req.get('x-forwarded-proto')
+    );
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.type('text/plain').send(`User-agent: *
+Allow: /
+Disallow: /api/
+Sitemap: ${origin}/sitemap.xml
+`);
+  });
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    const origin = getPublicSiteOrigin(
+      req.get('x-forwarded-host') || req.get('host'),
+      req.get('x-forwarded-proto')
+    );
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${origin}/</loc>
+  </url>
+</urlset>
+`);
+  });
+
   app.post('/api/admin/login', (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (!isAdminAuthConfigured || !adminPassword || !adminSessionSecret) {
+    const config = getAdminAuthConfig();
+    if (!config) {
       res.status(503).json({ message: 'Admin authentication is not configured.' });
       return;
     }
 
     const password = req.body?.password;
-    if (typeof password !== 'string') {
-      res.status(400).json({ message: 'A password is required.' });
+    if (typeof password !== 'string' || password.length > 1024) {
+      res.status(400).json({ message: 'A password of at most 1,024 characters is required.' });
       return;
     }
 
-    const submittedHash = createHash('sha256').update(password).digest();
-    const configuredHash = createHash('sha256').update(adminPassword).digest();
-    if (!timingSafeEqual(submittedHash, configuredHash)) {
+    if (!verifyAdminPassword(password, config.password)) {
       res.status(401).json({ message: 'Invalid credentials.' });
       return;
     }
 
-    setAdminCookie(res, createAdminSession(adminSessionSecret), adminSessionDurationSeconds);
+    res.setHeader(
+      'Set-Cookie',
+      serializeAdminSessionCookie(
+        createAdminSessionToken(config.secret),
+        ADMIN_SESSION_DURATION_SECONDS,
+        isProd
+      )
+    );
     res.json({ authenticated: true });
   });
 
   app.get('/api/admin/session', (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (!isAdminAuthConfigured) {
+    const config = getAdminAuthConfig();
+    if (!config) {
       res.status(503).json({ message: 'Admin authentication is not configured.' });
       return;
     }
 
-    if (!hasValidAdminSession(req)) {
+    if (!isAdminSessionTokenValid(getAdminSessionToken(req.headers.cookie), config.secret)) {
       res.status(401).json({ authenticated: false });
       return;
     }
@@ -164,7 +191,8 @@ async function startServer() {
   });
 
   app.post('/api/admin/logout', (_req: Request, res: Response) => {
-    setAdminCookie(res, '', 0);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('Set-Cookie', serializeAdminSessionCookie('', 0, isProd));
     res.status(204).end();
   });
 
@@ -172,23 +200,23 @@ async function startServer() {
     res.json(campaigns);
   });
 
-  app.post('/api/campaigns', (req: Request, res: Response) => {
-    const newCamp = { id: 'camp-' + Date.now(), currentAmount: 0, donorsCount: 0, ...req.body };
+  app.post('/api/campaigns', requireAdmin, (req: Request, res: Response) => {
+    const newCamp = { ...req.body, id: 'camp-' + Date.now(), currentAmount: 0, donorsCount: 0 };
     campaigns.unshift(newCamp);
     res.status(201).json(newCamp);
   });
 
-  app.get('/api/donations', (_req: Request, res: Response) => {
+  app.get('/api/donations', requireAdmin, (_req: Request, res: Response) => {
     res.json(donations);
   });
 
   app.post('/api/donations', (req: Request, res: Response) => {
     const donation = {
+      ...req.body,
       id: 'don-' + Date.now(),
       receiptNumber: `LGD-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
       date: new Date().toISOString().split('T')[0],
-      status: 'completed',
-      ...req.body
+      status: 'completed'
     };
     donations.unshift(donation);
 
@@ -202,34 +230,36 @@ async function startServer() {
     res.status(201).json(donation);
   });
 
-  app.get('/api/members', (_req: Request, res: Response) => {
+  app.get('/api/members', requireAdmin, (_req: Request, res: Response) => {
     res.json(members);
   });
 
   app.post('/api/members', (req: Request, res: Response) => {
-    const tierCode = (req.body.membershipType || 'REG').substring(0, 3).toUpperCase();
+    const membershipType =
+      typeof req.body?.membershipType === 'string' ? req.body.membershipType : 'REG';
+    const tierCode = membershipType.slice(0, 3).toUpperCase();
     const newMember = {
+      ...req.body,
       id: 'mem-' + Date.now(),
       membershipNumber: `LGD-${tierCode}-${Math.floor(100 + Math.random() * 900)}`,
       joinedDate: new Date().toISOString().split('T')[0],
-      status: 'active',
-      ...req.body
+      status: 'active'
     };
     members.unshift(newMember);
     res.status(201).json(newMember);
   });
 
-  app.get('/api/prayers', (_req: Request, res: Response) => {
+  app.get('/api/prayers', requireAdmin, (_req: Request, res: Response) => {
     res.json(prayers);
   });
 
   app.post('/api/prayers', (req: Request, res: Response) => {
     const newPrayer = {
+      ...req.body,
       id: 'pr-' + Date.now(),
       prayedCount: 1,
       isAnswered: false,
-      date: 'À l\'instant',
-      ...req.body
+      date: 'À l\'instant'
     };
     prayers.unshift(newPrayer);
     res.status(201).json(newPrayer);

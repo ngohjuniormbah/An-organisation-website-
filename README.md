@@ -1,24 +1,23 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# La Gloire de Dieu Website
 
-# Run and deploy your AI Studio app
+## Run locally
 
-This contains everything you need to run your app locally.
+1. Install dependencies with `npm install`.
+2. Copy `.env.example` to `.env`.
+3. Set a strong `ADMIN_PASSWORD` and generate `ADMIN_SESSION_SECRET` with:
 
-View your app in AI Studio: https://ai.studio/apps/0c95cfdc-6abb-4d98-9d32-efa08de64dfd
+   ```sh
+   openssl rand -hex 32
+   ```
 
-## Run Locally
+4. Start the website with `npm run dev`.
 
-**Prerequisites:**  Node.js
+Keep `.env` private. Never commit passwords, API keys, or session secrets.
 
+## Deploy
 
-1. Install dependencies:
-   `npm install`
-2. Copy `.env.example` to `.env` and set `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET`.
-   Generate a session secret with `openssl rand -hex 32`.
-3. Set `GEMINI_API_KEY` if you use Gemini-backed features.
-4. Run the app:
-   `npm run dev`
+Configure `ADMIN_PASSWORD` and `ADMIN_SESSION_SECRET` as environment variables in the hosting provider. Set `SITE_URL` to the public site origin when using a custom domain, for example `https://example.org` (no path). Vercel's production domain is used automatically when `SITE_URL` is unset.
 
-Keep `.env` private and never commit real passwords, API keys, or session secrets.
+The app serves `/robots.txt` and `/sitemap.xml`. Since the site uses hash-based navigation, the sitemap lists only the homepage. Page titles, descriptions, language metadata, and structured data follow the selected French or English language; admin and member login views are marked `noindex`.
+
+The deployment also sets browser security headers. These headers improve defense in depth but do not replace secure environment variables, dependency updates, or access controls.
