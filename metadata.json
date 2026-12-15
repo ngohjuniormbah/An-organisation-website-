@@ -1,0 +1,6 @@
+{
+  "name": "Église La Gloire de Dieu - Soutien aux Communautés Chrétiennes",
+  "description": "Site officiel de l'Église et Association La Gloire de Dieu. Collecte de fonds pour soutenir les communautés chrétiennes dans le monde, enseignements, conférences et vie chrétienne.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
