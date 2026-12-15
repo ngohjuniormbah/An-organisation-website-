@@ -249,17 +249,23 @@ export const HomeView: React.FC = () => {
     <div className="space-y-20 pb-24 text-slate-800 bg-white">
       
       {/* HERO SECTION: A QUIET, IMAGE-FREE WELCOME */}
-      <section className="relative min-h-[520px] sm:min-h-[580px] flex items-center justify-center overflow-hidden bg-gradient-to-br from-white via-slate-50 to-blue-100">
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(28,41,94,0.12),transparent_55%)]" />
+      <section className="relative min-h-[520px] sm:min-h-[580px] flex items-center justify-center overflow-hidden bg-[#000328]">
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              'radial-gradient(ellipse at 75% 15%, rgba(84, 108, 190, 0.22), transparent 50%), linear-gradient(135deg, #000328 0%, #10193E 58%, #1C295E 100%)'
+          }}
+        />
 
         <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 py-20 text-center">
-          <h1 className="font-cinzel text-3xl sm:text-5xl font-bold tracking-tight text-[#1C295E] leading-tight">
+          <h1 className="font-cinzel text-3xl sm:text-5xl font-bold tracking-tight text-white leading-tight">
             {language === 'fr'
               ? "Bienvenue à La Gloire de Dieu"
               : "Welcome to La Gloire de Dieu"}
           </h1>
 
-          <p className="mt-4 text-sm sm:text-base lg:text-lg text-slate-600 leading-relaxed max-w-2xl mx-auto font-normal">
+          <p className="mt-4 text-sm sm:text-base lg:text-lg text-slate-200 leading-relaxed max-w-2xl mx-auto font-normal">
             {language === 'fr'
               ? "Une association chrétienne engagée pour lever des fonds et apporter un secours direct, spirituel et matériel aux communautés chrétiennes démunies et persécutées dans le monde."
               : "A Christian association committed to raising funds and delivering tangible spiritual and humanitarian relief to vulnerable and persecuted Christian communities worldwide."}
@@ -269,14 +275,14 @@ export const HomeView: React.FC = () => {
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3.5">
             <button
               onClick={() => setActivePage('who-we-are')}
-              className="w-full sm:w-auto px-8 py-3 rounded-full text-sm font-semibold text-white bg-[#1C295E] hover:bg-[#152048] transition-colors cursor-pointer"
+              className="w-full sm:w-auto px-8 py-3 rounded-full text-sm font-semibold text-[#000328] bg-white hover:bg-slate-100 transition-colors cursor-pointer"
             >
               {language === 'fr' ? 'Qui Sommes-Nous' : 'Who We Are'}
             </button>
 
             <button
               onClick={() => setActivePage('contact')}
-              className="w-full sm:w-auto px-8 py-3 rounded-full text-sm font-semibold text-[#1C295E] bg-white/70 hover:bg-white border border-[#1C295E]/20 transition-colors cursor-pointer"
+              className="w-full sm:w-auto px-8 py-3 rounded-full text-sm font-semibold text-white bg-white/10 hover:bg-white/20 border border-white/30 transition-colors cursor-pointer"
             >
               {language === 'fr' ? 'Contact' : 'Contact Us'}
             </button>
